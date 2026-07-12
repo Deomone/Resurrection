@@ -6,7 +6,6 @@ import com.ankh.entity.ResurrectionZombieEntity;
 import com.ankh.network.ModNetworking;
 import com.ankh.registry.ModEntities;
 import com.ankh.registry.ModItems;
-import com.ankh.util.InventoryNbtUtil;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -49,87 +48,50 @@ public final class ResurrectionManager {
         return null;
     }
 
-    public static void retrackEntity(ServerWorld world, Entity entity) {
-        try {
-            net.minecraft.server.world.ServerChunkLoadingManager clm =
-                    world.getChunkManager().chunkLoadingManager;
-            it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> trackers =
-                    ((com.ankh.mixin.ServerChunkLoadingManagerAccessor) clm).ankh$getEntityTrackers();
-            Object tracker = trackers.get(entity.getId());
-            if (tracker instanceof com.ankh.mixin.EntityTrackerInvoker inv) {
-
-                for (ServerPlayerEntity p : world.getServer().getPlayerManager().getPlayerList()) {
-                    if (p.getId() == entity.getId()) continue;
-                    inv.ankh$stopTracking(p);
-                    inv.ankh$updateTrackedStatus(p);
-                }
-                AnkhResurrection.LOGGER.info("[Ankh] re-tracked entity id={} for {} viewers",
-                        entity.getId(), world.getServer().getPlayerManager().getPlayerList().size());
-            } else {
-                AnkhResurrection.LOGGER.warn("[Ankh] re-track: no tracker for entity id={}", entity.getId());
-            }
-        } catch (Exception e) {
-            AnkhResurrection.LOGGER.error("[Ankh] re-track failed", e);
-        }
-    }
-
     public static void spawnZombie(MinecraftServer server, ResurrectionSession session, String ownerName) {
         ServerWorld world = worldFor(server, session);
         BlockPos pos = session.getDeathPos();
+        session.setGroundedPos(pos);
 
-        BlockPos groundPos = groundBelow(world, pos);
-
-        session.setGroundedPos(groundPos);
-
-        ResurrectionZombieEntity zombie = ModEntities.RESURRECTION_ZOMBIE.create(world);
+        ResurrectionZombieEntity zombie = ModEntities.RESURRECTION_ZOMBIE.create(world, net.minecraft.entity.SpawnReason.EVENT);
         if (zombie == null) return;
 
-        zombie.refreshPositionAndAngles(groundPos.getX() + 0.5, groundPos.getY(), groundPos.getZ() + 0.5, 0f, 0f);
-        zombie.initialize(session.getOwner(), ownerName, groundPos);
+        zombie.refreshPositionAndAngles(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0f, 0f);
+        zombie.initialize(session.getOwner(), ownerName, pos);
         zombie.setPersistent();
 
+        equipFromSnapshot(zombie, session.getStoredData(), server);
+
         world.spawnEntity(zombie);
-        try {
-            equipFromSnapshot(zombie, session.getStoredData().getInventoryNbt(), server);
-        } catch (Exception e) {
-            AnkhResurrection.LOGGER.error("[Ankh] Failed to equip Resurrection Zombie", e);
-        }
         session.setZombieUuid(zombie.getUuid());
 
         try {
-
-            BlockPos lampBase = groundPos;
-            com.ankh.entity.LampEntity lamp = ModEntities.LAMP.create(world);
+            com.ankh.entity.LampEntity lamp = ModEntities.LAMP.create(world, net.minecraft.entity.SpawnReason.EVENT);
             if (lamp != null) {
-                lamp.refreshPositionAndAngles(lampBase.getX() + 0.5, lampBase.getY(), lampBase.getZ() + 0.5, 0f, 0f);
+                lamp.refreshPositionAndAngles(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0f, 0f);
                 world.spawnEntity(lamp);
-                AnkhResurrection.LOGGER.info("[Ankh] Death lamp spawned (uuid={}) at {},{},{}",
-                        lamp.getUuid(), lampBase.getX(), lampBase.getY(), lampBase.getZ());
-            } else {
-                AnkhResurrection.LOGGER.warn("[Ankh] LampEntity.create returned null -> no death lamp spawned.");
             }
-            BlockPos lightPos = lampBase.up(3);
+            BlockPos lightPos = pos.up(3);
             if (world.getBlockState(lightPos).isAir()) {
                 world.setBlockState(lightPos, net.minecraft.block.Blocks.LIGHT.getDefaultState()
                         .with(net.minecraft.block.LightBlock.LEVEL_15, 15));
             }
-            zombie.setLampPos(lampBase);
+            zombie.setLampPos(pos);
         } catch (Exception e) {
             AnkhResurrection.LOGGER.error("[Ankh] Failed to place death lamp", e);
         }
-
         AnkhResurrection.LOGGER.info("[Ankh] Spawned Resurrection Zombie for {} at {}", ownerName, pos);
     }
 
-    private static void equipFromSnapshot(ResurrectionZombieEntity zombie, NbtList inv, MinecraftServer server) {
+    private static void equipFromSnapshot(ResurrectionZombieEntity zombie, StoredPlayerData data, MinecraftServer server) {
         var registries = server.getRegistryManager();
 
-        ItemStack head = InventoryNbtUtil.bestArmorForSlot(inv, EquipmentSlot.HEAD, registries);
-        ItemStack chest = InventoryNbtUtil.bestArmorForSlot(inv, EquipmentSlot.CHEST, registries);
-        ItemStack legs = InventoryNbtUtil.bestArmorForSlot(inv, EquipmentSlot.LEGS, registries);
-        ItemStack feet = InventoryNbtUtil.bestArmorForSlot(inv, EquipmentSlot.FEET, registries);
-        ItemStack offhand = InventoryNbtUtil.stackAtSlot(inv, InventoryNbtUtil.SLOT_OFFHAND, registries);
-        ItemStack main = InventoryNbtUtil.highestDamageStack(inv, registries);
+        ItemStack head = data.getEquipmentStack(registries, EquipmentSlot.HEAD);
+        ItemStack chest = data.getEquipmentStack(registries, EquipmentSlot.CHEST);
+        ItemStack legs = data.getEquipmentStack(registries, EquipmentSlot.LEGS);
+        ItemStack feet = data.getEquipmentStack(registries, EquipmentSlot.FEET);
+        ItemStack offhand = data.getEquipmentStack(registries, EquipmentSlot.OFFHAND);
+        ItemStack main = data.getHighestDamageWeapon(registries);
 
         zombie.equipStack(EquipmentSlot.HEAD, head.copy());
         zombie.equipStack(EquipmentSlot.CHEST, chest.copy());
@@ -138,10 +100,18 @@ public final class ResurrectionManager {
         zombie.equipStack(EquipmentSlot.MAINHAND, main.copy());
         zombie.equipStack(EquipmentSlot.OFFHAND, offhand.copy());
 
-        ItemStack ranged = InventoryNbtUtil.firstRangedWeapon(inv, registries);
+        ItemStack ranged = data.getFirstRangedWeapon(registries);
         zombie.setRangedWeapon(ranged, main);
-        AnkhResurrection.LOGGER.info("[Ankh] Guardian equipped: melee={}, ranged={}",
-                main.getItem(), ranged.isEmpty() ? "none" : ranged.getItem());
+
+        ItemStack shield = data.getFirstShield(registries);
+        zombie.setShield(shield);
+        if (!shield.isEmpty() && ranged.isEmpty()) {
+            zombie.equipStack(EquipmentSlot.OFFHAND, zombie.getShieldStack());
+        }
+
+        zombie.setFoodReserve(data.getFoodStacks(registries));
+        zombie.setDiggingTools(data.getDiggingTools(registries));
+        zombie.setArrowStack(data.getFirstArrowStack(registries));
 
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             zombie.setEquipmentDropChance(slot, 0.0f);
@@ -151,12 +121,11 @@ public final class ResurrectionManager {
     public static void onZombieDeath(MinecraftServer server, ResurrectionSession session, Vec3d at, String ownerName) {
         ServerWorld world = worldFor(server, session);
 
-        CorpseEntity corpse = ModEntities.CORPSE.create(world);
+        CorpseEntity corpse = ModEntities.CORPSE.create(world, net.minecraft.entity.SpawnReason.EVENT);
         if (corpse == null) return;
 
-        corpse.refreshPositionAndAngles(at.x, at.y, at.z, 0f, 0f);
+        corpse.refreshPositionAndAngles(at.x, groundY(world, at), at.z, 0f, 0f);
         corpse.initialize(session.getOwner(), ownerName);
-        corpse.setLampPos(session.getGroundedPos());
         corpse.setPersistent();
 
         world.spawnEntity(corpse);
@@ -175,23 +144,18 @@ public final class ResurrectionManager {
             return false;
         }
 
-        AnkhResurrection.LOGGER.info("[Ankh] Resurrecting {} ({})",
-                owner.getName().getString(), session.isSingleplayer() ? "singleplayer" : "multiplayer");
-
         session.setWaiting(false);
-
         consumeOneAnkh(ankhUser);
         despawn(server, session.getZombieUuid());
         despawn(server, session.getCorpseUuid());
         removeDeathLamp(server, session);
 
         if (session.isSingleplayer()) {
-
             session.getStoredData().addOnto(owner);
+            if (session.isAnkhTaken()) removeOneAnkh(owner);
             ModNetworking.sendAnkhResurrectVfx(owner);
             ModNetworking.clearTimer(owner);
             ResurrectionState.get(server).remove(session.getOwner());
-            AnkhResurrection.LOGGER.info("[Ankh] resurrected (SP) {}", owner.getName().getString());
             return true;
         }
 
@@ -201,31 +165,37 @@ public final class ResurrectionManager {
         owner.changeGameMode(GameMode.SURVIVAL);
         owner.setInvulnerable(false);
         owner.getInventory().clear();
+        for (net.minecraft.entity.EquipmentSlot slot : net.minecraft.entity.EquipmentSlot.values()) {
+            if (!owner.getEquippedStack(slot).isEmpty()) {
+                owner.equipStack(slot, net.minecraft.item.ItemStack.EMPTY);
+            }
+        }
+        com.ankh.compat.AccessoriesCompat.clear(owner);
         net.minecraft.world.GameRules rules = server.getGameRules();
         boolean showDeaths = rules.getBoolean(net.minecraft.world.GameRules.SHOW_DEATH_MESSAGES);
         rules.get(net.minecraft.world.GameRules.SHOW_DEATH_MESSAGES).set(false, server);
         owner.setHealth(owner.getMaxHealth());
-        owner.damage(owner.getDamageSources().genericKill(), Float.MAX_VALUE);
+        ServerWorld ownerWorld = (ServerWorld) owner.getEntityWorld();
+        owner.damage(ownerWorld, owner.getDamageSources().genericKill(), Float.MAX_VALUE);
         rules.get(net.minecraft.world.GameRules.SHOW_DEATH_MESSAGES).set(showDeaths, server);
 
-        ServerPlayerEntity newOwner = server.getPlayerManager().respawnPlayer(owner, false,
-                net.minecraft.entity.Entity.RemovalReason.KILLED);
+        ServerPlayerEntity newOwner = server.getPlayerManager()
+                .respawnPlayer(owner, false, Entity.RemovalReason.KILLED);
         newOwner.networkHandler.player = newOwner;
         return true;
     }
 
     public static void prepareResurrectSpawn(MinecraftServer server, ResurrectionSession session,
                                              ServerPlayerEntity owner, ServerPlayerEntity ankhUser) {
-        ServerWorld world = (ServerWorld) ankhUser.getWorld();
-        session.stashSpawn(owner.getSpawnPointDimension(), owner.getSpawnPointPosition(),
-                owner.getSpawnAngle(), owner.isSpawnForced());
-        owner.setSpawnPoint(world.getRegistryKey(), ankhUser.getBlockPos(), ankhUser.getYaw(), true, false);
+        ServerWorld world = (ServerWorld) ankhUser.getEntityWorld();
+        session.stashRespawn(owner.getRespawn());
+        owner.setSpawnPoint(makeRespawn(world.getRegistryKey(), ankhUser.getBlockPos(), ankhUser.getYaw()), false);
     }
 
     public static void finalizeResurrect(MinecraftServer server, ResurrectionSession session,
                                          ServerPlayerEntity player) {
         session.getStoredData().restoreOnto(player);
-
+        if (session.isAnkhTaken()) removeOneAnkh(player);
         player.clearStatusEffects();
         player.setFireTicks(0);
         player.setFrozenTicks(0);
@@ -239,7 +209,6 @@ public final class ResurrectionManager {
                     cfg.resurrectionAbsorptionTicks(), 4, false, false, true));
             player.setAbsorptionAmount(20.0f);
         }
-
         GameMode previous = parseGameMode(session.getPreviousGameMode());
         player.changeGameMode(previous);
         player.setInvulnerable(false);
@@ -248,23 +217,16 @@ public final class ResurrectionManager {
             player.getAbilities().flying = false;
         }
         player.sendAbilitiesUpdate();
-
         if (session.isSpawnStashed()) {
-            RegistryKey<World> dim = session.getStashSpawnDim();
-            if (dim == null) dim = World.OVERWORLD;
-            player.setSpawnPoint(dim, session.getStashSpawnPos(), session.getStashSpawnAngle(),
-                    session.getStashSpawnForced(), false);
+            player.setSpawnPoint(session.getStashedRespawn(), false);
             session.clearStashSpawn();
         }
-
         ModNetworking.sendAnkhResurrectVfx(player);
         ModNetworking.clearTimer(player);
         session.setPendingResurrect(false);
         session.setWaiting(false);
         ResurrectionState.get(server).remove(session.getOwner());
-
-        AnkhResurrection.LOGGER.info("[Ankh] {} resurrected onto the corpse at {}.",
-                player.getName().getString(), player.getBlockPos());
+        AnkhResurrection.LOGGER.info("[Ankh] {} resurrected onto the corpse.", player.getName().getString());
     }
 
     private static void consumeOneAnkh(ServerPlayerEntity user) {
@@ -287,6 +249,7 @@ public final class ResurrectionManager {
     public static void cleanup(MinecraftServer server, ResurrectionSession session) {
         despawn(server, session.getZombieUuid());
         despawn(server, session.getCorpseUuid());
+        removeDeathLamp(server, session);
 
         ServerPlayerEntity owner = server.getPlayerManager().getPlayer(session.getOwner());
         if (owner != null && session.isWaiting()) {
@@ -297,8 +260,6 @@ public final class ResurrectionManager {
             ModNetworking.clearTimer(owner);
         }
 
-        removeDeathLamp(server, session);
-
         ResurrectionState.get(server).remove(session.getOwner());
     }
 
@@ -307,7 +268,6 @@ public final class ResurrectionManager {
             ServerWorld w = worldFor(server, session);
             BlockPos dp = session.getDeathPos();
             if (w != null && dp != null) {
-
                 net.minecraft.util.math.Box area = new net.minecraft.util.math.Box(
                         dp.getX() - 2, dp.getY() - 64, dp.getZ() - 2,
                         dp.getX() + 3, dp.getY() + 6, dp.getZ() + 3);
@@ -325,52 +285,49 @@ public final class ResurrectionManager {
         }
     }
 
-    private static BlockPos groundBelow(ServerWorld w, BlockPos start) {
-        int x = start.getX(), z = start.getZ();
-        int minY = w.getBottomY() + 1;
-        net.minecraft.util.math.BlockPos.Mutable m = new net.minecraft.util.math.BlockPos.Mutable();
-        for (int y = start.getY(); y >= minY; y--) {
-            net.minecraft.block.BlockState bs = w.getBlockState(m.set(x, y - 1, z));
-            boolean floorBelow = !bs.getCollisionShape(w, m).isEmpty() || !bs.getFluidState().isEmpty();
-            if (floorBelow) {
-                return new BlockPos(x, y, z);
+    private static void removeOneAnkh(ServerPlayerEntity player) {
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getMainStacks().size(); i++) {
+            net.minecraft.item.ItemStack s = inv.getStack(i);
+            if (s.getItem() == com.ankh.registry.ModItems.ANKH) {
+                s.decrement(1);
+                player.currentScreenHandler.sendContentUpdates();
+                return;
             }
         }
-        return start;
     }
 
-    public static void despawn(MinecraftServer server, UUID uuid) {        Entity e = findEntity(server, uuid);
+    public static void despawn(MinecraftServer server, UUID uuid) {
+        Entity e = findEntity(server, uuid);
         if (e != null) {
             e.discard();
         }
     }
 
     public static GameMode parseGameMode(String id) {
-        GameMode mode = GameMode.byName(id, GameMode.SURVIVAL);
+        GameMode mode = GameMode.byId(id, GameMode.SURVIVAL);
         return mode == GameMode.SPECTATOR ? GameMode.SURVIVAL : mode;
     }
 
     public static void prepareObserverSpawn(MinecraftServer server, ResurrectionSession session,
                                             ServerPlayerEntity player) {
         ServerWorld deathWorld = worldFor(server, session);
-        RegistryKey<World> deathDim = deathWorld.getRegistryKey();
-
-        session.stashSpawn(player.getSpawnPointDimension(), player.getSpawnPointPosition(),
-                player.getSpawnAngle(), player.isSpawnForced());
-
-        player.setSpawnPoint(deathDim, session.getGroundedPos(), 0.0f, true, false);
+        session.stashRespawn(player.getRespawn());
+        player.setSpawnPoint(makeRespawn(deathWorld.getRegistryKey(), session.getGroundedPos(), 0.0f), false);
     }
 
     public static void enterWaitingState(MinecraftServer server, ResurrectionSession session, ServerPlayerEntity player) {
         applyObserverMode(player);
-
         if (session.isSpawnStashed()) {
-            RegistryKey<World> dim = session.getStashSpawnDim();
-            if (dim == null) dim = World.OVERWORLD;
-            player.setSpawnPoint(dim, session.getStashSpawnPos(), session.getStashSpawnAngle(),
-                    session.getStashSpawnForced(), false);
+            player.setSpawnPoint(session.getStashedRespawn(), false);
             session.clearStashSpawn();
         }
+    }
+
+    private static net.minecraft.server.network.ServerPlayerEntity.Respawn makeRespawn(
+            net.minecraft.registry.RegistryKey<net.minecraft.world.World> dim, BlockPos pos, float yaw) {
+        return new net.minecraft.server.network.ServerPlayerEntity.Respawn(
+                net.minecraft.world.WorldProperties.SpawnPoint.create(dim, pos, yaw, 0.0f), true);
     }
 
     public static void applyObserverMode(ServerPlayerEntity player) {
@@ -390,4 +347,21 @@ public final class ResurrectionManager {
         session.setWaiting(false);
     }
 
+
+    private static double groundY(ServerWorld world, net.minecraft.util.math.Vec3d at) {
+        net.minecraft.util.math.BlockPos.Mutable pos = new net.minecraft.util.math.BlockPos.Mutable(
+                net.minecraft.util.math.MathHelper.floor(at.x), net.minecraft.util.math.MathHelper.floor(at.y), net.minecraft.util.math.MathHelper.floor(at.z));
+        int minY = world.getBottomY();
+        for (int i = 0; i <= 32 && pos.getY() >= minY; i++, pos.move(0, -1, 0)) {
+            net.minecraft.block.BlockState state = world.getBlockState(pos);
+            net.minecraft.util.shape.VoxelShape shape = state.getCollisionShape(world, pos);
+            if (!shape.isEmpty()) {
+                double top = pos.getY() + shape.getMax(net.minecraft.util.math.Direction.Axis.Y);
+                if (top <= at.y + 0.01) {
+                    return top;
+                }
+            }
+        }
+        return at.y;
+    }
 }

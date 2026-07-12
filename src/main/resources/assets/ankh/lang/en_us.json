@@ -7,6 +7,7 @@
   "hud.ankh.time_remaining": "Time Remaining: %s",
   "button.ankh.wait_for_resurrection": "Wait for Resurrection",
   "button.ankh.abandon": "Abandon",
+  "chat.ankh.death_coords": "Your death location: %s, %s, %s",
   "button.ankh.end_resurrection": "End Resurrection",
-  "chat.ankh.death_coords": "Your death location: %s, %s, %s"
+  "container.ankh.corpse_ankh": "Corpse"
 }

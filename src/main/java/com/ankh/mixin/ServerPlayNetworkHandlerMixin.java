@@ -23,7 +23,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void ankh$confineObserver(PlayerMoveC2SPacket packet, CallbackInfo ci) {
         ServerPlayerEntity p = this.player;
         if (p == null) return;
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.getEntityWorld().getServer();
         if (server == null) return;
 
         ResurrectionState state = ResurrectionState.get(server);
@@ -33,7 +33,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         double radius = com.ankh.config.AnkhConfig.get().observerRadius;
         BlockPos g = session.getGroundedPos();
         Vec3d center = new Vec3d(g.getX() + 0.5, g.getY(), g.getZ() + 0.5);
-        Vec3d pos = p.getPos();
+        Vec3d pos = p.getEntityPos();
         if (pos.distanceTo(center) <= radius) return;
 
         Vec3d dir = pos.subtract(center);

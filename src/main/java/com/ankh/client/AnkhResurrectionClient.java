@@ -25,6 +25,8 @@ public class AnkhResurrectionClient implements ClientModInitializer {
         ClientNetworking.register();
         DeathScreenCustomizer.register();
         com.ankh.client.gui.GameMenuCustomizer.register();
+        net.minecraft.client.gui.screen.ingame.HandledScreens.register(
+                com.ankh.registry.ModScreenHandlers.CORPSE_ANKH, com.ankh.client.screen.CorpseAnkhScreen::new);
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientResurrectionState.reset());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> ClientResurrectionState.reset());

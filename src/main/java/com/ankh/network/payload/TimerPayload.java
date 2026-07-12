@@ -13,7 +13,7 @@ public record TimerPayload(int secondsRemaining, boolean singleplayer) implement
 
     public static final PacketCodec<RegistryByteBuf, TimerPayload> CODEC = PacketCodec.tuple(
             PacketCodecs.VAR_INT, TimerPayload::secondsRemaining,
-            PacketCodecs.BOOL, TimerPayload::singleplayer,
+            PacketCodecs.BOOLEAN, TimerPayload::singleplayer,
             TimerPayload::new
     );
 

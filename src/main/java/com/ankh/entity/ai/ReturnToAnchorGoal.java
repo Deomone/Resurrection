@@ -46,7 +46,7 @@ public class ReturnToAnchorGoal extends Goal {
 
         if (hasAggro() && distanceToAnchor() > ResurrectionZombieEntity.maxRadius()) {
             Vec3d back = new Vec3d(a.getX() + 0.5, a.getY(), a.getZ() + 0.5);
-            zombie.teleport(back.x, back.y, back.z, false);
+            zombie.requestTeleport(back.x, back.y, back.z);
 
         }
     }

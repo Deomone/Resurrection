@@ -28,6 +28,14 @@ public final class AnkhConfig {
 
     public int resurrectionAbsorptionSeconds = 60;
 
+    public boolean guardianSmartAi = true;
+
+    public boolean guardianGriefing = true;
+
+    public float guardianRetreatHealthFraction = 0.35f;
+
+    public float guardianMaxBlockHardness = 25.0f;
+
     public int sessionTicks() { return Math.max(1, sessionMinutes) * 60 * 20; }
     public int resurrectionAbsorptionTicks() { return Math.max(0, resurrectionAbsorptionSeconds) * 20; }
 
@@ -74,6 +82,9 @@ public final class AnkhConfig {
         guardianHardLeashRadius = clampDouble(guardianHardLeashRadius, guardianSoftLeashRadius, 512.0);
         observerRadius = clampDouble(observerRadius, 1.0, 256.0);
         resurrectionAbsorptionSeconds = clampInt(resurrectionAbsorptionSeconds, 0, 86400);
+        guardianRetreatHealthFraction = clamp01(guardianRetreatHealthFraction);
+        if (Float.isNaN(guardianMaxBlockHardness) || guardianMaxBlockHardness < 0f) guardianMaxBlockHardness = 0f;
+        if (guardianMaxBlockHardness > 100f) guardianMaxBlockHardness = 100f;
     }
 
     private static void save(AnkhConfig config, Path path) {

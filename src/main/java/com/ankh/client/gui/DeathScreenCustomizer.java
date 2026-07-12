@@ -98,10 +98,7 @@ public final class DeathScreenCustomizer {
     }
 
     private static void quitToTitle(MinecraftClient client) {
-        if (client.world != null) {
-            client.world.disconnect();
-        }
-        client.disconnect();
+        client.disconnectWithSavingScreen();
         client.setScreen(new TitleScreen());
     }
 

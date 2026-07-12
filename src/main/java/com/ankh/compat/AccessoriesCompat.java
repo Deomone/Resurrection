@@ -8,6 +8,9 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.registry.RegistryOps;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
 
@@ -96,7 +99,7 @@ public final class AccessoriesCompat {
             entry.putString("Container", container);
             entry.putInt("Slot", i);
             entry.putBoolean("Cosmetic", cosmetic);
-            entry.put("Item", stack.encode(reg));
+            entry.put("Item", ItemStack.CODEC.encodeStart(reg.getOps(NbtOps.INSTANCE), stack).getOrThrow());
             out.add(entry);
         }
     }
@@ -110,14 +113,14 @@ public final class AccessoriesCompat {
             if (containers == null) return;
             RegistryWrapper.WrapperLookup reg = player.getRegistryManager();
             for (int k = 0; k < data.size(); k++) {
-                NbtCompound entry = data.getCompound(k);
-                Object container = containers.get(entry.getString("Container"));
+                NbtCompound entry = data.getCompoundOrEmpty(k);
+                Object container = containers.get(entry.getString("Container", ""));
                 if (container == null) continue;
-                Inventory inv = inventoryOf(container, entry.getBoolean("Cosmetic"));
+                Inventory inv = inventoryOf(container, entry.getBoolean("Cosmetic", false));
                 if (inv == null) continue;
-                int slot = entry.getInt("Slot");
+                int slot = entry.getInt("Slot", 0);
                 if (slot < 0 || slot >= inv.size()) continue;
-                ItemStack stack = ItemStack.fromNbt(reg, entry.getCompound("Item")).orElse(ItemStack.EMPTY);
+                ItemStack stack = ItemStack.CODEC.parse(reg.getOps(NbtOps.INSTANCE), entry.getCompoundOrEmpty("Item")).result().orElse(ItemStack.EMPTY);
                 if (stack.isEmpty()) continue;
                 if (inv.getStack(slot).isEmpty()) {
                     inv.setStack(slot, stack);

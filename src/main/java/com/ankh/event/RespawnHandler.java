@@ -33,7 +33,7 @@ public final class RespawnHandler {
     }
 
     private static void onPostDeathRespawn(ServerPlayerEntity player) {
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.getEntityWorld().getServer();
         if (server == null) return;
 
         ResurrectionState state = ResurrectionState.get(server);
@@ -84,18 +84,13 @@ public final class RespawnHandler {
     private static void handleMultiplayerRespawn(MinecraftServer server,
                                                  ResurrectionSession session, ServerPlayerEntity player) {
         if (session.isPendingResurrect()) {
-
             ResurrectionManager.finalizeResurrect(server, session, player);
-            AnkhResurrection.LOGGER.info("[Ankh] {} resurrected onto the corpse.",
-                    player.getName().getString());
         } else if (session.isWaiting()) {
-
             ResurrectionManager.enterWaitingState(server, session, player);
             ModNetworking.sendTimer(player, session.getSecondsRemaining(), false);
             AnkhResurrection.LOGGER.info("[Ankh] {} is now waiting for resurrection.",
                     player.getName().getString());
         } else {
-
             ResurrectionManager.cleanup(server, session);
             AnkhResurrection.LOGGER.info("[Ankh] {} respawned manually -> session cleaned up, items lost.",
                     player.getName().getString());

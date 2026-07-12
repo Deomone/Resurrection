@@ -21,45 +21,13 @@ public final class ServerTickHandler {
 
     private static final int RESYNC_INTERVAL = 20;
 
-    private static final double OBSERVER_RADIUS = 10.0;
-
     private static int tickCounter = 0;
-
-    private static final class DelayedTask {
-        int ticksLeft;
-        final Runnable action;
-        DelayedTask(int t, Runnable a) { this.ticksLeft = t; this.action = a; }
-    }
-    private static final List<DelayedTask> DELAYED = new ArrayList<>();
-
-    public static void schedule(int delayTicks, Runnable action) {
-        synchronized (DELAYED) { DELAYED.add(new DelayedTask(Math.max(1, delayTicks), action)); }
-    }
-
-    private static void runDelayed() {
-        synchronized (DELAYED) {
-            java.util.Iterator<DelayedTask> it = DELAYED.iterator();
-            while (it.hasNext()) {
-                DelayedTask t = it.next();
-                if (--t.ticksLeft <= 0) {
-                    try {
-                        t.action.run();
-                    } catch (Exception e) {
-                        AnkhResurrection.LOGGER.error("[Ankh] delayed task failed", e);
-                    }
-                    it.remove();
-                }
-            }
-        }
-    }
 
     public static void register() {
         ServerTickEvents.END_SERVER_TICK.register(ServerTickHandler::onEndTick);
     }
 
     private static void onEndTick(MinecraftServer server) {
-        runDelayed();
-
         ResurrectionState state = ResurrectionState.get(server);
         if (state.all().isEmpty()) {
             return;
@@ -103,7 +71,7 @@ public final class ServerTickHandler {
     }
 
     private static boolean isInDeathDimension(ServerPlayerEntity owner, ResurrectionSession session) {
-        return owner.getWorld().getRegistryKey().getValue().toString().equals(session.getDimensionId());
+        return owner.getEntityWorld().getRegistryKey().getValue().toString().equals(session.getDimensionId());
     }
 
     private static void handleTimeout(MinecraftServer server, ResurrectionSession session) {
@@ -115,20 +83,24 @@ public final class ServerTickHandler {
 
     private static void clampObserver(MinecraftServer server, ResurrectionSession session,
                                       ServerPlayerEntity owner) {
-        BlockPos death = session.getGroundedPos();
-        Vec3d center = new Vec3d(death.getX() + 0.5, death.getY(), death.getZ() + 0.5);
-        Vec3d pos = owner.getPos();
+        double radius = com.ankh.config.AnkhConfig.get().observerRadius;
+        BlockPos g = session.getGroundedPos();
+        Vec3d center = new Vec3d(g.getX() + 0.5, g.getY(), g.getZ() + 0.5);
+        Vec3d pos = owner.getEntityPos();
         double dist = pos.distanceTo(center);
-        if (dist <= OBSERVER_RADIUS) {
+        if (dist <= radius) {
             return;
         }
 
+        ServerWorld world = ResurrectionManager.worldFor(server, session);
+
         Vec3d dir = pos.subtract(center);
-        Vec3d target = dir.lengthSquared() < 1.0e-4
-                ? center
-                : center.add(dir.normalize().multiply(OBSERVER_RADIUS - 1.0));
-        owner.networkHandler.requestTeleport(target.x, target.y, target.z, owner.getYaw(), owner.getPitch());
+        if (dir.lengthSquared() < 1.0e-4) {
+            owner.teleport(world, center.x, center.y, center.z, java.util.Set.of(), owner.getYaw(), owner.getPitch(), false);
+            return;
+        }
+        Vec3d clamped = center.add(dir.normalize().multiply(radius));
+        owner.teleport(world, clamped.x, clamped.y, clamped.z, java.util.Set.of(), owner.getYaw(), owner.getPitch(), false);
         owner.setVelocity(Vec3d.ZERO);
-        owner.velocityModified = true;
     }
 }

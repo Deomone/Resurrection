@@ -28,9 +28,11 @@ public class AnkhItem extends Item {
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
-        tooltip.add(Text.translatable("item.ankh.ankh.tooltip.1").formatted(Formatting.GOLD));
-        tooltip.add(Text.translatable("item.ankh.ankh.tooltip.2").formatted(Formatting.GRAY));
+    public void appendTooltip(ItemStack stack, TooltipContext context,
+                              net.minecraft.component.type.TooltipDisplayComponent displayComponent,
+                              java.util.function.Consumer<Text> textConsumer, TooltipType type) {
+        textConsumer.accept(Text.translatable("item.ankh.ankh.tooltip.1").formatted(Formatting.GOLD));
+        textConsumer.accept(Text.translatable("item.ankh.ankh.tooltip.2").formatted(Formatting.GRAY));
     }
 
     @Override

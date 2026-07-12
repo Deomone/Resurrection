@@ -29,12 +29,10 @@ import java.util.UUID;
 
 public class CorpseEntity extends LivingEntity {
 
-    private static final TrackedData<Optional<UUID>> OWNER_UUID =
-            DataTracker.registerData(CorpseEntity.class, TrackedDataHandlerRegistry.OPTIONAL_UUID);
+    private static final TrackedData<String> OWNER_UUID =
+            DataTracker.registerData(CorpseEntity.class, TrackedDataHandlerRegistry.STRING);
     private static final TrackedData<String> OWNER_NAME =
             DataTracker.registerData(CorpseEntity.class, TrackedDataHandlerRegistry.STRING);
-    private static final TrackedData<Optional<net.minecraft.util.math.BlockPos>> LAMP_POS =
-            DataTracker.registerData(CorpseEntity.class, TrackedDataHandlerRegistry.OPTIONAL_BLOCK_POS);
 
     public CorpseEntity(EntityType<? extends LivingEntity> type, World world) {
         super(type, world);
@@ -45,7 +43,7 @@ public class CorpseEntity extends LivingEntity {
     }
 
     public void initialize(UUID owner, String ownerName) {
-        this.getDataTracker().set(OWNER_UUID, Optional.ofNullable(owner));
+        this.getDataTracker().set(OWNER_UUID, owner == null ? "" : owner.toString());
         this.getDataTracker().set(OWNER_NAME, ownerName == null ? "" : ownerName);
     }
 
@@ -56,21 +54,20 @@ public class CorpseEntity extends LivingEntity {
     @Override
     protected void initDataTracker(DataTracker.Builder builder) {
         super.initDataTracker(builder);
-        builder.add(OWNER_UUID, Optional.empty());
+        builder.add(OWNER_UUID, "");
         builder.add(OWNER_NAME, "");
-        builder.add(LAMP_POS, Optional.empty());
-    }
-
-    public void setLampPos(net.minecraft.util.math.BlockPos pos) {
-        this.getDataTracker().set(LAMP_POS, Optional.ofNullable(pos));
-    }
-
-    public Optional<net.minecraft.util.math.BlockPos> getLampPos() {
-        return this.getDataTracker().get(LAMP_POS);
     }
 
     public Optional<UUID> getOwnerUuid() {
-        return this.getDataTracker().get(OWNER_UUID);
+        String v = this.getDataTracker().get(OWNER_UUID);
+        if (v == null || v.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(v));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     public String getOwnerName() {
@@ -78,7 +75,7 @@ public class CorpseEntity extends LivingEntity {
     }
 
     @Override
-    public boolean damage(DamageSource source, float amount) {
+    public boolean damage(ServerWorld world, DamageSource source, float amount) {
         return false;
     }
 
@@ -93,8 +90,7 @@ public class CorpseEntity extends LivingEntity {
     }
 
     @Override
-    public boolean isCollidable() {
-
+    public boolean isCollidable(net.minecraft.entity.Entity other) {
         return false;
     }
 
@@ -129,7 +125,7 @@ public class CorpseEntity extends LivingEntity {
     }
 
     @Override
-    public boolean handleFallDamage(float fallDistance, float damageMultiplier, DamageSource damageSource) {
+    public boolean handleFallDamage(double fallDistance, float damageMultiplier, DamageSource damageSource) {
         return false;
     }
 
@@ -149,38 +145,39 @@ public class CorpseEntity extends LivingEntity {
 
         this.setVelocity(Vec3d.ZERO);
         this.noClip = true;
-        this.velocityDirty = true;
     }
 
     @Override
     public ActionResult interact(PlayerEntity player, Hand hand) {
         ItemStack stack = player.getStackInHand(hand);
-        if (this.getWorld().isClient) {
-            return stack.getItem() instanceof AnkhItem ? ActionResult.SUCCESS : ActionResult.PASS;
+        if (this.getEntityWorld().isClient()) {
+            return hand == Hand.MAIN_HAND ? ActionResult.SUCCESS : ActionResult.PASS;
         }
-        if (!(stack.getItem() instanceof AnkhItem)) {
-            return ActionResult.PASS;
-        }
-        if (!(player instanceof ServerPlayerEntity user) || !(this.getWorld() instanceof ServerWorld serverWorld)) {
+        if (!(player instanceof ServerPlayerEntity user) || !(this.getEntityWorld() instanceof ServerWorld serverWorld)) {
             return ActionResult.PASS;
         }
 
         MinecraftServer server = serverWorld.getServer();
         ResurrectionState state = ResurrectionState.get(server);
         Optional<UUID> owner = getOwnerUuid();
-        if (owner.isPresent()) {
-            ResurrectionSession session = state.get(owner.get());
-            if (session != null) {
-                boolean ok = ResurrectionManager.resurrect(server, session, user);
-                return ok ? ActionResult.SUCCESS : ActionResult.FAIL;
-            }
-        }
-        return ActionResult.FAIL;
-    }
+        if (owner.isEmpty()) return ActionResult.PASS;
+        ResurrectionSession session = state.get(owner.get());
+        if (session == null) return ActionResult.PASS;
 
-    @Override
-    public Iterable<ItemStack> getArmorItems() {
-        return Collections.emptyList();
+        if (stack.getItem() instanceof AnkhItem) {
+            boolean ok = ResurrectionManager.resurrect(server, session, user);
+            return ok ? ActionResult.SUCCESS : ActionResult.FAIL;
+        }
+
+        if (hand == Hand.MAIN_HAND && session.hadAnkh() && !session.isAnkhTaken()) {
+            user.openHandledScreen(new net.minecraft.screen.SimpleNamedScreenHandlerFactory(
+                    (syncId, playerInv, p) -> new com.ankh.screen.CorpseAnkhScreenHandler(
+                            syncId, playerInv,
+                            com.ankh.screen.CorpseAnkhScreenHandler.makeAnkhInventory(), session),
+                    net.minecraft.text.Text.translatable("container.ankh.corpse_ankh")));
+            return ActionResult.SUCCESS;
+        }
+        return ActionResult.PASS;
     }
 
     @Override
@@ -199,27 +196,16 @@ public class CorpseEntity extends LivingEntity {
     }
 
     @Override
-    public void writeCustomDataToNbt(NbtCompound nbt) {
-        super.writeCustomDataToNbt(nbt);
-        getOwnerUuid().ifPresent(uuid -> nbt.putUuid("AnkhOwner", uuid));
-        nbt.putString("AnkhOwnerName", getOwnerName());
-        getLampPos().ifPresent(p -> {
-            nbt.putInt("AnkhLampX", p.getX());
-            nbt.putInt("AnkhLampY", p.getY());
-            nbt.putInt("AnkhLampZ", p.getZ());
-        });
+    protected void writeCustomData(net.minecraft.storage.WriteView view) {
+        super.writeCustomData(view);
+        view.putString("AnkhOwner", this.getDataTracker().get(OWNER_UUID));
+        view.putString("AnkhOwnerName", getOwnerName());
     }
 
     @Override
-    public void readCustomDataFromNbt(NbtCompound nbt) {
-        super.readCustomDataFromNbt(nbt);
-        if (nbt.containsUuid("AnkhOwner")) {
-            this.getDataTracker().set(OWNER_UUID, Optional.of(nbt.getUuid("AnkhOwner")));
-        }
-        this.getDataTracker().set(OWNER_NAME, nbt.getString("AnkhOwnerName"));
-        if (nbt.contains("AnkhLampX")) {
-            this.setLampPos(new net.minecraft.util.math.BlockPos(
-                    nbt.getInt("AnkhLampX"), nbt.getInt("AnkhLampY"), nbt.getInt("AnkhLampZ")));
-        }
+    protected void readCustomData(net.minecraft.storage.ReadView view) {
+        super.readCustomData(view);
+        this.getDataTracker().set(OWNER_UUID, view.getString("AnkhOwner", ""));
+        this.getDataTracker().set(OWNER_NAME, view.getString("AnkhOwnerName", ""));
     }
 }

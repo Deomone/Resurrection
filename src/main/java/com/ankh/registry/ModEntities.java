@@ -32,7 +32,7 @@ public final class ModEntities {
                             .maxTrackingRange(48)
                             .trackingTickInterval(2)
                             .makeFireImmune()
-                            .build("resurrection_zombie")
+                            .build(RESURRECTION_ZOMBIE_KEY)
             );
 
     public static final EntityType<CorpseEntity> CORPSE =
@@ -44,7 +44,7 @@ public final class ModEntities {
                             .maxTrackingRange(48)
                             .trackingTickInterval(3)
                             .makeFireImmune()
-                            .build("corpse")
+                            .build(CORPSE_KEY)
             );
 
     public static final RegistryKey<EntityType<?>> LAMP_KEY =
@@ -54,12 +54,12 @@ public final class ModEntities {
             Registry.register(
                     Registries.ENTITY_TYPE,
                     LAMP_KEY,
-                    EntityType.Builder.<com.ankh.entity.LampEntity>create(com.ankh.entity.LampEntity::new, SpawnGroup.MISC)
+                    EntityType.Builder.create(com.ankh.entity.LampEntity::new, SpawnGroup.MISC)
                             .dimensions(0.5f, 3.25f)
                             .maxTrackingRange(64)
                             .trackingTickInterval(3)
                             .makeFireImmune()
-                            .build("lamp")
+                            .build(LAMP_KEY)
             );
 
     public static void register() {
@@ -67,19 +67,19 @@ public final class ModEntities {
         FabricDefaultAttributeRegistry.register(
                 RESURRECTION_ZOMBIE,
                 ZombieEntity.createZombieAttributes()
-                        .add(net.minecraft.entity.attribute.EntityAttributes.GENERIC_MAX_HEALTH, 20.0)
-                        .add(net.minecraft.entity.attribute.EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.27)
-                        .add(net.minecraft.entity.attribute.EntityAttributes.GENERIC_ATTACK_DAMAGE, 4.0)
-                        .add(net.minecraft.entity.attribute.EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.6)
-                        .add(net.minecraft.entity.attribute.EntityAttributes.GENERIC_FOLLOW_RANGE, 64.0)
+                        .add(net.minecraft.entity.attribute.EntityAttributes.MAX_HEALTH, 20.0)
+                        .add(net.minecraft.entity.attribute.EntityAttributes.MOVEMENT_SPEED, 0.27)
+                        .add(net.minecraft.entity.attribute.EntityAttributes.ATTACK_DAMAGE, 4.0)
+                        .add(net.minecraft.entity.attribute.EntityAttributes.KNOCKBACK_RESISTANCE, 0.6)
+                        .add(net.minecraft.entity.attribute.EntityAttributes.FOLLOW_RANGE, 64.0)
         );
 
         FabricDefaultAttributeRegistry.register(
                 CORPSE,
                 net.minecraft.entity.LivingEntity.createLivingAttributes()
-                        .add(net.minecraft.entity.attribute.EntityAttributes.GENERIC_MAX_HEALTH, 1024.0)
-                        .add(net.minecraft.entity.attribute.EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.0)
-                        .add(net.minecraft.entity.attribute.EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 1.0)
+                        .add(net.minecraft.entity.attribute.EntityAttributes.MAX_HEALTH, 1024.0)
+                        .add(net.minecraft.entity.attribute.EntityAttributes.MOVEMENT_SPEED, 0.0)
+                        .add(net.minecraft.entity.attribute.EntityAttributes.KNOCKBACK_RESISTANCE, 1.0)
         );
 
         AnkhResurrection.LOGGER.info("[Ankh Resurrection] Entities registered.");

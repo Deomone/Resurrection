@@ -35,23 +35,26 @@ public final class ModNetworking {
     }
 
     private static void handleWait(ServerPlayerEntity player) {
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.getEntityWorld().getServer();
         if (server == null) return;
         ResurrectionState state = ResurrectionState.get(server);
         ResurrectionSession session = state.get(player.getUuid());
         if (session == null || session.isSingleplayer()) return;
 
         session.setWaiting(true);
-        session.setPreviousGameMode(player.interactionManager.getGameMode().getName());
+        session.setPreviousGameMode(player.interactionManager.getGameMode().getId());
         state.markDirty();
 
-        ResurrectionManager.prepareObserverSpawn(server, session, player);
+        if (session.getZombieUuid() == null && session.getCorpseUuid() == null) {
+            ResurrectionManager.spawnZombie(server, session, player.getName().getString());
+        }
 
+        ResurrectionManager.prepareObserverSpawn(server, session, player);
         server.getPlayerManager().respawnPlayer(player, false, net.minecraft.entity.Entity.RemovalReason.DISCARDED);
     }
 
     private static void handleSingleplayerAction(ServerPlayerEntity player, int action) {
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.getEntityWorld().getServer();
         if (server == null) return;
         ResurrectionState state = ResurrectionState.get(server);
         ResurrectionSession session = state.get(player.getUuid());

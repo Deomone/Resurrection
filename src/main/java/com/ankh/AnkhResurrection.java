@@ -27,6 +27,7 @@ public class AnkhResurrection implements ModInitializer {
 
         ModItems.register();
         ModEntities.register();
+        com.ankh.registry.ModScreenHandlers.register();
 
         ModNetworking.registerCommon();
 

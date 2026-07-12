@@ -1,13 +1,13 @@
 package com.ankh.session;
 
+import com.mojang.serialization.Codec;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
-import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.PersistentState;
 import net.minecraft.world.PersistentStateManager;
+import net.minecraft.world.PersistentStateType;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -45,8 +45,8 @@ public class ResurrectionState extends PersistentState {
         return sessions.values();
     }
 
-    @Override
-    public NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
+    private NbtCompound toNbtCompound() {
+        NbtCompound nbt = new NbtCompound();
         NbtList list = new NbtList();
         for (ResurrectionSession session : sessions.values()) {
             list.add(session.toNbt());
@@ -55,26 +55,26 @@ public class ResurrectionState extends PersistentState {
         return nbt;
     }
 
-    public static ResurrectionState createFromNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
+    private static ResurrectionState fromNbtCompound(NbtCompound nbt) {
         ResurrectionState state = new ResurrectionState();
-        NbtList list = nbt.getList("Sessions", NbtElement.COMPOUND_TYPE);
+        NbtList list = nbt.getListOrEmpty("Sessions");
         for (int i = 0; i < list.size(); i++) {
-            ResurrectionSession session = ResurrectionSession.fromNbt(list.getCompound(i));
+            ResurrectionSession session = ResurrectionSession.fromNbt(list.getCompoundOrEmpty(i));
             state.sessions.put(session.getOwner(), session);
         }
         return state;
     }
 
-    public static final PersistentState.Type<ResurrectionState> TYPE = new PersistentState.Type<>(
-            ResurrectionState::new,
-            ResurrectionState::createFromNbt,
-            null
-    );
+    public static final Codec<ResurrectionState> CODEC =
+            NbtCompound.CODEC.xmap(ResurrectionState::fromNbtCompound, ResurrectionState::toNbtCompound);
+
+    public static final PersistentStateType<ResurrectionState> TYPE =
+            new PersistentStateType<>(KEY, ResurrectionState::new, CODEC, null);
 
     public static ResurrectionState get(MinecraftServer server) {
         ServerWorld overworld = server.getOverworld();
         PersistentStateManager manager = overworld.getPersistentStateManager();
-        ResurrectionState state = manager.getOrCreate(TYPE, KEY);
+        ResurrectionState state = manager.getOrCreate(TYPE);
         state.markDirty();
         return state;
     }

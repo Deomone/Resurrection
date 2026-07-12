@@ -7,7 +7,7 @@ import java.util.UUID;
 
 public final class ResurrectionSession {
 
-    public static int totalTicks() { return com.ankh.config.AnkhConfig.get().sessionTicks(); }
+    public static final int TOTAL_TICKS = 20 * 60 * 20;
 
     public enum Phase {
 
@@ -23,7 +23,7 @@ public final class ResurrectionSession {
     private final BlockPos deathPos;
 
     private Phase phase = Phase.ZOMBIE_ALIVE;
-    private int ticksRemaining = totalTicks();
+    private int ticksRemaining = TOTAL_TICKS;
 
     private UUID zombieUuid;
     private UUID corpseUuid;
@@ -34,19 +34,15 @@ public final class ResurrectionSession {
 
     private boolean ankhReturned = false;
 
+    private boolean hadAnkh = false;
+    private boolean ankhTaken = false;
+
     private boolean waiting = false;
     private String previousGameMode = "survival";
 
-    private transient int observerPlaceDelay = -1;
-
     private BlockPos groundedPos;
-
-    private transient BlockPos stashSpawnPos;
-    private transient net.minecraft.registry.RegistryKey<net.minecraft.world.World> stashSpawnDim;
-    private transient float stashSpawnAngle;
-    private transient boolean stashSpawnForced;
+    private transient net.minecraft.server.network.ServerPlayerEntity.Respawn stashedRespawn;
     private transient boolean spawnStashed;
-
     private transient boolean pendingResurrect = false;
 
     public ResurrectionSession(UUID owner, boolean singleplayer, String dimensionId,
@@ -77,37 +73,23 @@ public final class ResurrectionSession {
     public void setCorpseUuid(UUID uuid) { this.corpseUuid = uuid; }
     public void setPreservedAnkhCount(int count) { this.preservedAnkhCount = count; }
     public void setAnkhReturned(boolean returned) { this.ankhReturned = returned; }
+    public boolean hadAnkh() { return hadAnkh; }
+    public void setHadAnkh(boolean v) { this.hadAnkh = v; }
+    public boolean isAnkhTaken() { return ankhTaken; }
+    public void setAnkhTaken(boolean v) { this.ankhTaken = v; }
     public void setWaiting(boolean waiting) { this.waiting = waiting; }
-    public boolean isPendingResurrect() { return pendingResurrect; }
-    public void setPendingResurrect(boolean v) { this.pendingResurrect = v; }
     public void setPreviousGameMode(String mode) { this.previousGameMode = mode; }
 
+    public boolean isPendingResurrect() { return pendingResurrect; }
+    public void setPendingResurrect(boolean v) { this.pendingResurrect = v; }
     public BlockPos getGroundedPos() { return groundedPos != null ? groundedPos : deathPos; }
     public void setGroundedPos(BlockPos pos) { this.groundedPos = pos == null ? null : pos.toImmutable(); }
-
-    public void stashSpawn(net.minecraft.registry.RegistryKey<net.minecraft.world.World> dim,
-                           BlockPos pos, float angle, boolean forced) {
-        this.stashSpawnDim = dim;
-        this.stashSpawnPos = pos;
-        this.stashSpawnAngle = angle;
-        this.stashSpawnForced = forced;
-        this.spawnStashed = true;
+    public void stashRespawn(net.minecraft.server.network.ServerPlayerEntity.Respawn respawn) {
+        this.stashedRespawn = respawn; this.spawnStashed = true;
     }
     public boolean isSpawnStashed() { return spawnStashed; }
-    public net.minecraft.registry.RegistryKey<net.minecraft.world.World> getStashSpawnDim() { return stashSpawnDim; }
-    public BlockPos getStashSpawnPos() { return stashSpawnPos; }
-    public float getStashSpawnAngle() { return stashSpawnAngle; }
-    public boolean getStashSpawnForced() { return stashSpawnForced; }
-    public void clearStashSpawn() { this.spawnStashed = false; this.stashSpawnPos = null; this.stashSpawnDim = null; }
-
-    public void requestObserverPlacement(int ticks) { this.observerPlaceDelay = ticks; }
-
-    public boolean observerPlacementDue() {
-        if (observerPlaceDelay < 0) return false;
-        if (observerPlaceDelay == 0) { observerPlaceDelay = -1; return true; }
-        observerPlaceDelay--;
-        return false;
-    }
+    public net.minecraft.server.network.ServerPlayerEntity.Respawn getStashedRespawn() { return stashedRespawn; }
+    public void clearStashSpawn() { this.spawnStashed = false; this.stashedRespawn = null; }
 
     public boolean tickAndCheckExpired() {
         if (ticksRemaining > 0) {
@@ -122,48 +104,54 @@ public final class ResurrectionSession {
 
     public NbtCompound toNbt() {
         NbtCompound nbt = new NbtCompound();
-        nbt.putUuid("Owner", owner);
+        nbt.putString("Owner", owner.toString());
         nbt.putBoolean("Singleplayer", singleplayer);
         nbt.putString("Dimension", dimensionId);
         nbt.putInt("DeathX", deathPos.getX());
         nbt.putInt("DeathY", deathPos.getY());
         nbt.putInt("DeathZ", deathPos.getZ());
+        nbt.putString("Phase", phase.name());
+        nbt.putInt("TicksRemaining", ticksRemaining);
+        nbt.putInt("PreservedAnkh", preservedAnkhCount);
+        nbt.putBoolean("AnkhReturned", ankhReturned);
+        nbt.putBoolean("HadAnkh", hadAnkh);
+        nbt.putBoolean("AnkhTaken", ankhTaken);
+        nbt.putBoolean("Waiting", waiting);
+        nbt.putString("PrevGameMode", previousGameMode);
         if (groundedPos != null) {
             nbt.putInt("GroundX", groundedPos.getX());
             nbt.putInt("GroundY", groundedPos.getY());
             nbt.putInt("GroundZ", groundedPos.getZ());
         }
-        nbt.putString("Phase", phase.name());
-        nbt.putInt("TicksRemaining", ticksRemaining);
-        nbt.putInt("PreservedAnkh", preservedAnkhCount);
-        nbt.putBoolean("AnkhReturned", ankhReturned);
-        nbt.putBoolean("Waiting", waiting);
-        nbt.putString("PrevGameMode", previousGameMode);
-        if (zombieUuid != null) nbt.putUuid("Zombie", zombieUuid);
-        if (corpseUuid != null) nbt.putUuid("Corpse", corpseUuid);
+        if (zombieUuid != null) nbt.putString("Zombie", zombieUuid.toString());
+        if (corpseUuid != null) nbt.putString("Corpse", corpseUuid.toString());
         nbt.put("Data", storedData.toNbt());
         return nbt;
     }
 
     public static ResurrectionSession fromNbt(NbtCompound nbt) {
-        UUID owner = nbt.getUuid("Owner");
-        boolean sp = nbt.getBoolean("Singleplayer");
-        String dim = nbt.getString("Dimension");
-        BlockPos pos = new BlockPos(nbt.getInt("DeathX"), nbt.getInt("DeathY"), nbt.getInt("DeathZ"));
-        StoredPlayerData data = StoredPlayerData.fromNbt(nbt.getCompound("Data"));
+        UUID owner = UUID.fromString(nbt.getString("Owner", ""));
+        boolean sp = nbt.getBoolean("Singleplayer", false);
+        String dim = nbt.getString("Dimension", "minecraft:overworld");
+        BlockPos pos = new BlockPos(nbt.getInt("DeathX", 0), nbt.getInt("DeathY", 0), nbt.getInt("DeathZ", 0));
+        StoredPlayerData data = StoredPlayerData.fromNbt(nbt.getCompoundOrEmpty("Data"));
 
         ResurrectionSession session = new ResurrectionSession(owner, sp, dim, pos, data);
-        session.phase = Phase.valueOf(nbt.getString("Phase"));
-        session.ticksRemaining = nbt.getInt("TicksRemaining");
-        session.preservedAnkhCount = nbt.getInt("PreservedAnkh");
-        session.ankhReturned = nbt.getBoolean("AnkhReturned");
-        session.waiting = nbt.getBoolean("Waiting");
-        if (nbt.contains("PrevGameMode")) session.previousGameMode = nbt.getString("PrevGameMode");
+        session.phase = Phase.valueOf(nbt.getString("Phase", Phase.ZOMBIE_ALIVE.name()));
+        session.ticksRemaining = nbt.getInt("TicksRemaining", 0);
+        session.preservedAnkhCount = nbt.getInt("PreservedAnkh", 0);
+        session.ankhReturned = nbt.getBoolean("AnkhReturned", false);
+        session.hadAnkh = nbt.getBoolean("HadAnkh", false);
+        session.ankhTaken = nbt.getBoolean("AnkhTaken", false);
+        session.waiting = nbt.getBoolean("Waiting", false);
+        session.previousGameMode = nbt.getString("PrevGameMode", "survival");
         if (nbt.contains("GroundX")) {
-            session.groundedPos = new BlockPos(nbt.getInt("GroundX"), nbt.getInt("GroundY"), nbt.getInt("GroundZ"));
+            session.groundedPos = new BlockPos(nbt.getInt("GroundX", 0), nbt.getInt("GroundY", 0), nbt.getInt("GroundZ", 0));
         }
-        if (nbt.containsUuid("Zombie")) session.zombieUuid = nbt.getUuid("Zombie");
-        if (nbt.containsUuid("Corpse")) session.corpseUuid = nbt.getUuid("Corpse");
+        String z = nbt.getString("Zombie", "");
+        if (!z.isEmpty()) session.zombieUuid = UUID.fromString(z);
+        String c = nbt.getString("Corpse", "");
+        if (!c.isEmpty()) session.corpseUuid = UUID.fromString(c);
         return session;
     }
 }

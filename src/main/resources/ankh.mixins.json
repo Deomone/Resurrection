@@ -4,9 +4,6 @@
   "package": "com.ankh.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "EntityTrackerInvoker",
-    "ServerChunkLoadingManagerAccessor",
-    "ServerPlayNetworkHandlerAccessor",
     "ServerPlayNetworkHandlerMixin"
   ],
   "injectors": {

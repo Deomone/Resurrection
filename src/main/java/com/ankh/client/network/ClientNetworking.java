@@ -51,12 +51,12 @@ public final class ClientNetworking {
             double vx = client.world.random.nextGaussian() * 0.4;
             double vy = client.world.random.nextGaussian() * 0.4;
             double vz = client.world.random.nextGaussian() * 0.4;
-            client.world.addParticle(ParticleTypes.TOTEM_OF_UNDYING,
+            client.world.addParticleClient(ParticleTypes.TOTEM_OF_UNDYING,
                     player.getX(), player.getY() + player.getStandingEyeHeight() * 0.5, player.getZ(),
                     vx, vy, vz);
         }
 
-        client.world.playSound(player.getX(), player.getY(), player.getZ(),
+        client.world.playSoundClient(player.getX(), player.getY(), player.getZ(),
                 SoundEvents.ITEM_TOTEM_USE, SoundCategory.PLAYERS, 1.0f, 1.0f, false);
     }
 }

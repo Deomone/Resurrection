@@ -20,7 +20,8 @@ public final class ModItems {
             "ankh",
             new AnkhItem(new Item.Settings()
                     .maxCount(16)
-                    .rarity(net.minecraft.util.Rarity.EPIC))
+                    .rarity(net.minecraft.util.Rarity.EPIC)
+                    .registryKey(net.minecraft.registry.RegistryKey.of(net.minecraft.registry.RegistryKeys.ITEM, ANKH_ID)))
     );
 
     private static Item register(String path, Item item) {

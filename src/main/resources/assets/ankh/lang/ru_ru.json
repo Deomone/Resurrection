@@ -2,11 +2,12 @@
   "item.ankh.ankh": "Анкх",
   "item.ankh.ankh.tooltip.1": "Ключ жизни",
   "item.ankh.ankh.tooltip.2": "Используйте на теле павшего союзника, чтобы воскресить его.",
-  "entity.ankh.resurrection_zombie": "Страж Зомби",
+  "entity.ankh.resurrection_zombie": "Зомби Защитник",
   "entity.ankh.corpse": "Тело",
   "hud.ankh.time_remaining": "Осталось времени: %s",
   "button.ankh.wait_for_resurrection": "Ждать воскрешения",
   "button.ankh.abandon": "Отказаться",
+  "chat.ankh.death_coords": "Место вашей смерти: %s, %s, %s",
   "button.ankh.end_resurrection": "Завершить воскрешение",
-  "chat.ankh.death_coords": "Место вашей смерти: %s, %s, %s"
+  "container.ankh.corpse_ankh": "Труп"
 }
